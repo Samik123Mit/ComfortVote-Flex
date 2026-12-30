@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ComfortVote: manager dashboard</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/common.js" defer></script>
+<style>
+  main.wrap { padding-block:24px 56px; display:grid; gap:var(--gap) }
+  .two { display:grid; grid-template-columns:minmax(0, 5fr) minmax(0, 7fr); gap:var(--gap); align-items:stretch }
+  .two > * { min-width:0 }
+  .panel h2 { font-size:1.45rem; margin-bottom:12px }
+  .needs li { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:2px 14px; align-items:center; padding:10px 0; border-top:1px solid var(--line) }
+  .needs p { grid-column:1 } .needs .btn { grid-column:2; grid-row:1 / span 2 } .needs { min-height:180px }
+  .big { font-size:clamp(3rem, 6vw, 4.6rem); font-weight:700; line-height:.95; letter-spacing:-.02em }
+  .facts { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px; margin-top:20px; padding-top:16px; border-top:1px solid var(--line) }
+  .facts dt { color:var(--soft); font-size:.94rem } .facts dd { font-size:1.55rem; font-weight:650; line-height:1.2 } .facts small { font-size:.94rem; font-weight:400; color:var(--soft); display:block }
+  .rooms { display:grid; grid-template-columns:minmax(0, 7fr) minmax(0, 5fr); gap:var(--gap) }
+  .rowbtn { font:inherit; font-weight:600; color:inherit; background:none; border:0; padding:8px 0; min-height:44px; cursor:pointer; text-align:left; text-decoration:underline; text-underline-offset:.2em; text-decoration-thickness:1px }
+  tr[aria-current] td { background:var(--sunk) } tr[aria-current] td:first-child { box-shadow:-10px 0 0 var(--sunk) } .rooms td { padding-block:2px }
+  .warn { color:var(--hot); font-weight:600 }
+  .why { font-size:1.2rem; font-weight:600; line-height:1.3; margin:6px 0 14px }
+  .ovr { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin-top:16px; padding-top:16px; border-top:1px solid var(--line) } .ovr input { width:96px; display:block }
+  .log { max-height:180px; overflow:auto; margin-top:14px } .log li { padding:6px 0; border-top:1px solid var(--line) }
+  .key { display:flex; flex-wrap:wrap; gap:4px 22px; margin-bottom:8px } .key span::before { content:""; display:inline-block; width:22px; height:4px; margin-right:8px; vertical-align:middle; background:var(--k) }
+  #chart { display:block; width:100%; height:auto; touch-action:pan-y } #chart text { font-size:13px; fill:var(--soft); font-family:var(--font) }
+  .sim { display:flex; flex-wrap:wrap; gap:14px; align-items:end } .sim select { display:block }
+  @media (max-width:960px) { .two, .rooms { grid-template-columns:minmax(0, 1fr) } }
+</style>
+</head>
+<body>
+<header class="bar"><nav class="wrap" aria-label="Main">
+  <a class="brand" href="/classic">Comfort<b>Vote</b></a><a href="/classic">Try the demo</a><a href="/qr">QR stickers</a>
+  <button class="btn ghost" id="lock">Unlock controls</button>
+</nav></header>
+<main class="wrap">
+  <div><h1 style="font-size:clamp(1.7rem, 3vw, 2.4rem)">Reference clinic, Delhi</h1>
+    <p class="soft"><span id="clock">Loading</span> <span id="grid"></span> Simulated building, running faster than real time.</p></div>
+
+  <div class="two">
+    <section class="panel"><h2>Needs attention</h2><ul class="needs" id="needs"></ul></section>
+    <section class="panel"><h2>Saved so far in this run</h2>
+      <p class="big num" id="rupees">…</p><p class="soft" id="savedline"></p>
+      <dl class="facts num"><div><dt>People comfortable</dt><dd id="comfort">…</dd></div><div><dt>Fresh air</dt><dd id="air">…</dd></div><div><dt>CO₂ avoided</dt><dd id="co2">…</dd></div></dl></section>
+  </div>
+
+  <div class="rooms">
+    <section class="panel"><h2>Rooms</h2><div class="table-scroll"><table><thead><tr><th>Room</th><th>Now</th><th>AC</th><th>Fan</th><th>Lights</th><th>Air</th><th>Power</th></tr></thead><tbody id="rooms"></tbody></table></div>
+      <p class="small soft" style="margin-top:12px">Choose a room to see why it is set this way.</p></section>
+    <section class="panel" aria-label="Selected room">
+      <h2 id="d-name">…</h2><p class="soft" id="d-people"></p><p class="why" id="d-why"></p><p id="d-votes"></p><p id="d-alerts" class="warn"></p>
+      <ul class="log" id="d-log" tabindex="0" aria-label="Recent decisions"></ul>
+      <form class="ovr" id="ovr"><label>Set by hand, °C <input id="d-set" type="number" min="16" max="30" step="0.5" required></label>
+        <button class="btn primary">Hold for 1 hour</button><button type="button" class="btn" id="d-clear">Back to automatic</button>
+        <button type="button" class="btn" id="d-vote">Vote page</button></form>
+      <p class="error" id="d-err" role="alert"></p>
+    </section>
+  </div>
+
+  <section class="panel"><h2>Power today</h2>
+    <p class="key"><span style="--k:var(--ok)">ComfortVote</span><span style="--k:var(--base-line)">Before: every AC fixed at 22°C</span><strong id="tip" class="num"></strong></p>
+    <svg id="chart" viewBox="0 0 1160 270" role="img" aria-label="Building power through the day, before and with ComfortVote"></svg></section>
+
+  <section class="panel"><h2>A full cooling season, simulated</h2><div class="table-scroll" id="season">Loading</div>
+    <p class="small soft" style="margin-top:12px">Averages of ten simulated seasons, not field data. Comfortable means within 1.5°C of what each person prefers, counting the fan and humidity.</p></section>
+
+  <section class="panel" id="sim" hidden><h2>Simulation controls</h2><div class="sim">
+    <button class="btn" id="play">Pause</button><button class="btn" id="step">Step 15 minutes</button>
+    <label>Speed <select id="speed"><option value="4">Slow</option><option value="2">Normal</option><option value="0.5">Fast</option></select></label>
+    <label>Grid signal <select id="dr"><option value="auto">Automatic</option><option value="normal">Normal</option><option value="precool">Cool ahead of peak</option><option value="peak">Peak demand</option></select></label>
+    <button class="btn" id="csv">Download phone votes</button></div></section>
+</main>
+<script>
+addEventListener("DOMContentLoaded", () => {
+  let s, pick = null, unlocked = false;
+
+  function setLock(on) { unlocked = on; $("lock").textContent = on ? "Lock controls" : "Unlock controls"; $("sim").hidden = !on; }
+  $("lock").onclick = async () => { if (unlocked) { pin.clear(); setLock(false); } else setLock(await askPin()); };
+  if (pin.get()) api("/api/auth").then(() => setLock(true)).catch(() => pin.clear());
+
+  async function guarded(fn) {                    // asks for the PIN when needed, then runs
+    $("d-err").textContent = "";
+    if (!unlocked) { setLock(await askPin()); if (!unlocked) return; }
+    try { await fn(); } catch (e) { if (e.status === 401) { pin.clear(); setLock(false); } $("d-err").textContent = e.message; }
+  }
+
+  function render(d) {
+    s = d;
+    $("clock").textContent = d.clock + ".";
+    $("grid").textContent = { normal:"", precool:"Cooling ahead of the grid peak.", peak:"Peak demand: using less power." }[d.grid];
+    $("rupees").textContent = `₹${inr(d.saved_rupees)}`;
+    $("savedline").textContent = `${inr(d.saved_kwh)} kWh, ${Math.round(d.saved_pct)}% less than before ComfortVote`;
+    $("comfort").innerHTML = `${d.comfort_pct}%<small>was ${d.comfort_base_pct}%</small>`; $("air").innerHTML = `${d.good_air_pct}%<small>was ${d.good_air_base_pct}%</small>`; $("co2").innerHTML = `${inr(d.co2_kg)} kg`;
+    const needs = d.rooms.flatMap(r => r.alerts.map(a => [r, a]));
+    if (!$("needs").contains(document.activeElement)) $("needs").innerHTML = needs.map(([r, a]) => `<li><h3>${esc(r.name)}</h3><p>${esc(a)}</p><button class="btn" data-room="${r.id}" aria-label="See ${esc(r.name)}">See room</button></li>`).join("") || "<li><p>Nothing needs you right now.</p></li>";
+    pick ??= (needs[0]?.[0] || d.rooms[0]).id;
+    const had = document.activeElement?.closest("#rooms") && document.activeElement.dataset.room;
+    $("rooms").innerHTML = d.rooms.map(r => `<tr ${r.id === pick ? "aria-current='true'" : ""}><td><button class="rowbtn" data-room="${r.id}">${esc(r.name)}</button></td><td>${r.temp.toFixed(1)}°</td><td>${r.ac_on ? r.setpoint.toFixed(1) + "°" : "Off"}</td><td>${r.fan_on ? "On" : "Off"}</td><td>${r.lights_on ? "On" : "Off"}</td><td class="${r.air === "Good" ? "" : "warn"}">${r.air}</td><td>${r.kw.toFixed(2)} kW</td></tr>`).join("");
+    if (had) document.querySelector(`#rooms [data-room="${had}"]`).focus({ preventScroll:true });
+    detail(); chart(d.history);
+  }
+
+  function detail() {
+    const r = s.rooms.find(r => r.id === pick), names = { hot:"too hot", ok:"OK", cold:"too cold", dark:"too dark", glare:"glare" };
+    $("d-name").textContent = r.name;
+    $("d-people").textContent = [r.occupied ? "In use." : "Empty.", r.exempt && "Kept at a fixed temperature for medicines.", r.override && "Set by hand.", r.live_sensor && "Using a real sensor."].filter(Boolean).join(" ");
+    $("d-why").textContent = r.reason; $("d-alerts").textContent = r.alerts.join(". ");
+    const v = Object.entries(r.votes || {}).map(([k, n]) => `${n} ${names[k]}`).join(", ");
+    $("d-votes").textContent = v ? `Votes in the last 15 minutes: ${v}` : "No votes in the last 15 minutes";
+    $("d-log").innerHTML = s.log.filter(l => l[1] === r.name).map(l => `<li><span class="soft">${esc(l[0])}</span><br>${esc(l[2])}</li>`).join("");
+    $("d-clear").hidden = !r.override;
+    if ($("d-set").dataset.room !== pick) { $("d-set").value = r.setpoint; $("d-set").dataset.room = pick; }
+  }
+
+  const X = i => 44 + i * (1100 / 39), MAX = 20, Y = v => 236 - v / MAX * 220;
+  function chart(h) {
+    const line = k => h.map((p, i) => `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(p[k]).toFixed(1)}`).join("");
+    $("chart").innerHTML = [0, 5, 10, 15, 20].map(v => `<path d="M44 ${Y(v)}H1144" stroke="var(--line)"/><text x="36" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join("")
+      + [0, 8, 16, 24, 32].map(i => `<text x="${X(i)}" y="260" text-anchor="middle">${9 + i / 4}:00</text>`).join("") + `<text x="1144" y="260" text-anchor="end">kW</text>`
+      + `<path d="${line(1)}" fill="none" stroke="var(--base-line)" stroke-width="2.5"/><path d="${line(2)}" fill="none" stroke="var(--ok)" stroke-width="3"/>`;
+  }
+  $("chart").onpointermove = e => {
+    const b = $("chart").getBoundingClientRect(), i = Math.round(((e.clientX - b.left) / b.width * 1160 - 44) / (1100 / 39)), p = s?.history[i];
+    $("tip").textContent = p ? `${p[0]}: ${p[2]} kW, was ${p[1]} kW` : "";
+  };
+  $("chart").onpointerleave = () => $("tip").textContent = "";
+
+  document.addEventListener("click", e => { const b = e.target.closest("[data-room]"); if (b && b.tagName === "BUTTON") { pick = b.dataset.room; b.closest("#needs") && b.blur(); render(s); } });
+  $("ovr").onsubmit = e => { e.preventDefault(); guarded(async () => { await api(`/api/override/${pick}`, "POST", { setpoint:+$("d-set").value, hours:1 }); $("d-err").textContent = ""; await poll(); }); };
+  $("d-clear").onclick = () => guarded(async () => { await api(`/api/override/${pick}`, "DELETE"); await poll(); });
+  $("d-vote").onclick = () => guarded(async () => { const q = await api("/api/qr"); open(`/vote/${pick}?k=${q.rooms.find(r => r.id === pick).k}`, "_blank"); });
+  const control = body => guarded(async () => render(await api("/api/control", "POST", body)));
+  $("play").onclick = () => control({ running:!s.running }); $("step").onclick = () => control({ step:true });
+  $("speed").onchange = e => control({ seconds_per_tick:+e.target.value }); $("dr").onchange = e => control({ dr:e.target.value });
+  $("csv").onclick = () => guarded(async () => {
+    const r = await fetch("/api/votes.csv", { headers:{ "X-Pin":pin.get() } });
+    if (!r.ok) throw new Error((await r.json()).detail);
+    const a = Object.assign(document.createElement("a"), { href:URL.createObjectURL(await r.blob()), download:"votes.csv" }); a.click(); URL.revokeObjectURL(a.href);
+  });
+
+  let synced = false;
+  async function poll() { try { const d = await api("/api/state"); render(d); $("play").textContent = d.running ? "Pause" : "Resume";
+    if (!synced) { $("speed").value = d.seconds_per_tick; $("dr").value = d.dr; synced = true; } } catch { $("clock").textContent = "Connection lost, trying again."; } }
+  setInterval(poll, 1000); poll();
+
+  api("/api/season").then(({ runs }) => $("season").innerHTML = `<table><thead><tr><th>ACs used to be fixed at</th><th>Energy saved</th><th>Money</th><th>CO₂</th><th>People comfortable</th><th>Fresh air</th></tr></thead><tbody>` + Object.entries(runs).map(([sp, r]) => `<tr><td>${sp}°C</td><td><strong>${r.saved_pct.toFixed(1)}%</strong> (${inr(r.saved_kwh)} kWh)</td><td>₹${inr(r.saved_rupees)}</td><td>${r.co2_t.toFixed(1)} t</td><td>${Math.round(r.baseline.comfort_pct)}% → ${Math.round(r.comfortvote.comfort_pct)}%</td><td>${Math.round(r.baseline.good_air_pct)}% → ${Math.round(r.comfortvote.good_air_pct)}%</td></tr>`).join("") + "</tbody></table>").catch(() => $("season").textContent = "Season results are not available.");
+});
+</script>
+</body>
+</html>

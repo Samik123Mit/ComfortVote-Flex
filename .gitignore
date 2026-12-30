@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+docs/screenshots.zip
+local_settings.json
+/data/
+preview/dist/

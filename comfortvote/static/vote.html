@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ComfortVote: how does it feel?</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/common.js" defer></script>
+<style>
+  main { max-width:460px; min-height:100svh; margin:0 auto; padding:22px 20px 24px; display:flex; flex-direction:column; gap:20px }
+  .top { display:flex; justify-content:space-between; gap:16px } .brand { margin:0 } .brand b { color:inherit }
+  h1 { font-size:2.5rem; font-weight:700 } .stack { display:grid; gap:10px }
+  .stack .btn { min-height:84px; font-size:1.6rem; font-weight:650; border-radius:14px }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:10px } .pair .btn { min-height:54px }
+  #msg { border-radius:14px; padding:20px; background:var(--ink); color:var(--on-dark); font-size:1.2rem; line-height:1.4 } #msg.bad { background:var(--panel); color:var(--ink); border:2px solid var(--hot) }
+  footer { margin-top:auto }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><span class="brand">Comfort<b>Vote</b></span><span class="soft num" id="now"></span></div>
+  <h1 id="room">Loading</h1>
+  <div id="form" class="stack"><h2 style="font-size:1.4rem">How does it feel?</h2>
+    <button class="btn hot" data-k="hot">Too hot</button><button class="btn ok" data-k="ok">OK</button><button class="btn cold" data-k="cold">Too cold</button>
+    <div class="pair"><button class="btn" data-k="dark">Too dark</button><button class="btn" data-k="glare">Glare</button></div></div>
+  <div id="msg" role="status" aria-live="polite" hidden></div>
+  <footer class="small soft">No app and no login. We store your vote with an anonymous code for this browser, to allow one vote every 30 minutes.</footer>
+</main>
+<script>
+addEventListener("DOMContentLoaded", () => {
+  const room = location.pathname.split("/").pop(), k = new URLSearchParams(location.search).get("k") || "";
+  // randomUUID needs HTTPS; getRandomValues also works on plain-HTTP Wi-Fi demos
+  const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+  let device;
+  try { device = localStorage.getItem("cv-device") || newId(); localStorage.setItem("cv-device", device); } catch { device = newId(); }
+  const say = (text, bad) => { $("msg").textContent = text; $("msg").className = bad ? "bad" : ""; $("msg").hidden = false; };
+
+  async function refresh() {
+    try { const d = await api(`/api/room/${room}`); $("room").textContent = d.name; $("now").textContent = `${d.temp.toFixed(1)}°C, air ${d.air.toLowerCase()}`; }
+    catch (e) { if (e.status === 404) { $("room").textContent = "Room not found"; $("form").hidden = true; say(e.message, true); } }
+  }
+  const buttons = [...document.querySelectorAll("[data-k]")];
+  buttons.forEach(b => b.onclick = async () => {
+    buttons.forEach(x => x.disabled = true);
+    try {
+      const d = await api(`/api/vote/${room}`, "POST", { kind:b.dataset.k, device, k });
+      say(d.message, !d.accepted);
+      if (d.accepted) $("form").hidden = true;
+    } catch (e) { say(e.status ? e.message : "No connection. Please try again.", true); }
+    buttons.forEach(x => x.disabled = false);
+    refresh();
+  });
+  refresh(); setInterval(refresh, 10000);
+});
+</script>
+</body>
+</html>

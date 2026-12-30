@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ComfortVote: how does it feel?</title><meta name="theme-color" content="#081512">
+<link rel="icon" href="/static/flex/logo.svg"><link rel="stylesheet" href="/static/flex/vote.css">
+<style>@font-face { font-family:Manrope; src:url(/static/flex/vendor/manrope-latin-wght-normal.woff2) format("woff2"); font-weight:200 800; font-display:swap; unicode-range:U+0000-00FF,U+2000-206F } html { color-scheme:dark; background:#081512 } body { margin:0; min-height:100svh } * { box-sizing:border-box }</style>
+</head>
+<body><main id="vote"></main>
+<script type="module">
+import { mountVote } from "/static/flex/voteui.js"; import { voteApi } from "/static/flex/backend.js";
+const [, , sid, room] = location.pathname.split("/");
+mountVote(document.getElementById("vote"), { room, code:new URLSearchParams(location.search).get("k") || "", api:voteApi(sid) });
+</script></body></html>

@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ComfortVote: tap, and the room changes</title>
+<meta name="description" content="Try ComfortVote: people vote from a QR code and the room's own AC, fan and lights respond.">
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" defer></script>
+<script src="/static/common.js" defer></script>
+<style>
+  .hero { display:grid; grid-template-columns:minmax(0, 4fr) minmax(0, 8fr); gap:var(--gap); padding-block:26px 18px; align-items:stretch }
+  .hero h1 { font-size:clamp(2.3rem, 4vw, 3.5rem); line-height:.98; font-weight:700 }
+  .say { display:flex; flex-direction:column; gap:16px }
+  .votes { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px } .votes .btn { min-height:56px; padding-inline:6px }
+  .scan { display:grid; grid-template-columns:112px minmax(0, 1fr); gap:14px; align-items:center }
+  .scan .code { background:var(--panel); border-radius:var(--r); aspect-ratio:1; padding:4px } .scan svg { display:block; width:100%; height:100% }
+  .stage { display:flex; flex-direction:column; border-radius:14px; background:var(--panel); overflow:clip }
+  .caption { background:var(--ink); color:var(--on-dark); padding:10px 18px; min-height:50px; display:flex; align-items:center; font-weight:500 }
+  .scene { display:block; width:100%; flex:1; min-height:0; max-height:320px; background:var(--wall) }
+  .reads { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); padding:12px 18px; gap:10px }
+  .reads dt { color:var(--soft); font-size:.94rem } .reads dd { font-size:1.3rem; font-weight:650; line-height:1.2; font-variant-numeric:tabular-nums }
+  .reads .warn { color:var(--hot) }
+  .try { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:0 18px 16px }
+
+  .flow { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); background:var(--ink); color:var(--on-dark); border-radius:14px; overflow:clip; margin-bottom:clamp(56px, 8vw, 104px) }
+  .flow li { padding:16px 20px 20px; border-left:1px solid var(--soft); min-height:142px } .flow li:first-child { border-left:0 }
+  .flow h3 { display:flex; gap:10px } .flow h3 span { color:var(--signal) }
+  .flow p { margin-top:6px; color:var(--on-dark-soft) }
+  .flow li.lit { background:var(--signal); color:var(--ink) } .flow li.lit p, .flow li.lit h3 span { color:inherit }
+  .flow li.no { background:var(--hot); color:var(--on-dark) } .flow li.no p, .flow li.no h3 span { color:inherit }
+
+  section.block { margin-bottom:clamp(56px, 8vw, 104px) } .block > h2 { max-width:22ch } .block > h2 + p { margin-top:10px; max-width:62ch; color:var(--soft) }
+  .views { display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 8fr); gap:var(--gap); margin-top:26px; align-items:start }
+  .views figure { margin:0 } .views img { display:block; width:100%; height:auto; border-radius:14px; border:1px solid var(--line) }
+  .views figcaption { margin-top:12px } 
+  .arms { margin-top:26px; display:grid; gap:20px } .arm { display:grid; grid-template-columns:minmax(0, 4fr) minmax(0, 8fr); gap:6px 24px; align-items:center }
+  .arm h3.us::after { content:""; display:block; width:48px; height:4px; background:var(--signal); margin-top:6px }
+  .meter { display:grid; grid-template-columns:120px minmax(0, 1fr) 52px; gap:12px; align-items:center }
+  .meter i { display:block; height:16px; background:var(--sunk); border-radius:4px; overflow:clip } .meter i b { display:block; height:100%; transform-origin:left; background:var(--cold) }
+  .meter.c i b { background:var(--ok) } .meter strong { text-align:right; font-variant-numeric:tabular-nums }
+  .kit { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); column-gap:var(--gap); margin-top:22px }
+  .kit li { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:4px 16px; padding:14px 0; border-top:1px solid var(--line) } .kit p { grid-column:1; color:var(--soft) }
+  .foot { background:var(--ink); color:var(--on-dark); padding-block:30px } .foot .wrap { display:flex; flex-wrap:wrap; gap:8px 32px; justify-content:space-between }
+
+  .blades { transform-box:fill-box; transform-origin:center } .spin .blades { animation:spin .9s linear infinite }
+  .air path { opacity:0; transition:opacity .4s } .cool .air path { opacity:.9; animation:blow 1.6s ease-in-out infinite alternate }
+  .people, .lamp-glow, .dim { transition:opacity .5s }
+  @keyframes spin { to { transform:rotate(360deg) } } @keyframes blow { to { transform:translateY(8px) } }
+  @media (max-width:960px) { .hero, .views { grid-template-columns:minmax(0, 1fr) } .flow { grid-template-columns:repeat(2, minmax(0, 1fr)) } .flow li:nth-child(3) { border-left:0 } .views figure:first-child { max-width:320px } }
+  @media (max-width:640px) { .reads { grid-template-columns:repeat(3, minmax(0, 1fr)) } .flow, .kit, .arm { grid-template-columns:minmax(0, 1fr) } .flow li { border-left:0; min-height:0 } .meter { grid-template-columns:100px minmax(0, 1fr) 48px } }
+</style>
+</head>
+<body>
+<header class="bar"><nav class="wrap" aria-label="Main">
+  <a class="brand" href="/classic">Comfort<b>Vote</b></a>
+  <a href="#views">Who sees what</a><a href="#results">Results</a><a href="#kit">The kit</a><a href="/manager">Manager dashboard</a>
+</nav></header>
+
+<main class="wrap">
+  <div class="hero">
+    <div class="say">
+      <h1>Too cold? Tap. The room changes.</h1>
+      <p>People vote. ComfortVote adjusts the AC, fan and lights already there.</p>
+      <button class="btn primary" id="tour">Watch the one-minute tour</button>
+      <div>
+        <h2 style="font-size:1.2rem;margin-bottom:8px">Or vote as someone in this room</h2>
+        <div class="votes"><button class="btn hot" data-e="hot">Too hot</button><button class="btn ok" data-e="ok">OK</button><button class="btn cold" data-e="cold">Too cold</button></div>
+      </div>
+      <div class="scan"><div class="code" id="qr"></div>
+        <p class="small">Scan to vote from your phone and watch this room respond. <a id="votelink" href="#" target="_blank" rel="noopener">Open the vote page</a></p></div>
+    </div>
+
+    <div class="stage">
+      <p class="caption" id="caption" aria-live="polite">A simulated meeting room, run by the real ComfortVote engine.</p>
+      <svg class="scene" id="scene" viewBox="0 0 800 380" preserveAspectRatio="xMidYMin slice" role="img" aria-label="The meeting room">
+        <rect y="318" width="800" height="62" fill="var(--wall-low)"/>
+        <g><rect x="52" y="86" width="150" height="140" rx="4" fill="var(--sky)" stroke="var(--panel)" stroke-width="10"/><path d="M127 90v132M56 156h142" stroke="var(--panel)" stroke-width="6"/><circle cx="168" cy="120" r="14" fill="var(--signal)"/></g>
+        <g class="lamp-glow" id="glow" opacity="0"><path d="M262 78l-70 240h200l-70-240z M512 78l-70 240h200l-70-240z" fill="var(--glow)" opacity=".55"/></g>
+        <g fill="var(--ink)"><path d="M290 0h4v56h-4zM540 0h4v56h-4z"/><path d="M268 78q24-44 48 0zM518 78q24-44 48 0z"/></g>
+        <g id="fan"><path d="M414 0h5v40h-5z" fill="var(--ink)"/><g transform="translate(416.5 46) scale(1 .3)"><g class="blades" fill="var(--soft)"><circle r="96" fill="none"/><ellipse cx="54" rx="42" ry="17" transform="rotate(15)"/><ellipse cx="54" rx="42" ry="17" transform="rotate(135)"/><ellipse cx="54" rx="42" ry="17" transform="rotate(255)"/></g></g><circle cx="416.5" cy="46" r="11" fill="var(--ink)"/></g>
+        <g><rect x="590" y="82" width="176" height="58" rx="8" fill="var(--panel)" stroke="var(--line)" stroke-width="2"/><path d="M602 128h152" stroke="var(--soft)" stroke-width="4" stroke-linecap="round"/>
+          <rect x="676" y="90" width="80" height="29" rx="4" fill="var(--ink)"/><text id="led" x="716" y="112" text-anchor="middle" font-size="22" font-weight="650" fill="var(--signal)" style="font-family:var(--font)">…</text></g>
+        <g class="air" fill="none" stroke="var(--cold)" stroke-width="4" stroke-linecap="round"><path d="M622 154q-10 16 0 32t0 32"/><path d="M662 154q-10 16 0 32t0 32"/><path d="M702 154q-10 16 0 32t0 32"/><path d="M742 154q-10 16 0 32t0 32"/></g>
+        <g><rect x="236" y="168" width="34" height="42" rx="4" fill="var(--panel)" stroke="var(--line)" stroke-width="2"/><path d="M243 175h8v8h-8zM255 175h8v8h-8zM243 187h8v8h-8zM256 189h4v4h-4zM262 196h4v4h-4zM243 200h20v3h-20z" fill="var(--ink)"/></g>
+        <g class="people" id="people"><g id="p1"><circle cx="330" cy="212" r="19" fill="var(--skin)"/><path d="M298 292q0-54 32-54t32 54z" fill="var(--cold)"/></g><g><circle cx="410" cy="206" r="19" fill="var(--skin)"/><path d="M378 292q0-60 32-60t32 60z" fill="var(--signal-deep)"/></g><g><circle cx="490" cy="212" r="19" fill="var(--skin)"/><path d="M458 292q0-54 32-54t32 54z" fill="var(--ok)"/></g><g><circle cx="566" cy="208" r="19" fill="var(--skin)"/><path d="M534 292q0-58 32-58t32 58z" fill="var(--hot)"/></g></g>
+        <path d="M272 284h352v16H272zM306 300h12v52h-12zM578 300h12v52h-12z" fill="var(--wood)"/>
+        <rect class="dim" id="dim" width="800" height="380" fill="var(--ink)" opacity="0"/>
+      </svg>
+      <dl class="reads">
+        <div><dt>Room</dt><dd id="r-temp">…</dd></div><div><dt>AC set to</dt><dd id="r-ac">…</dd></div><div><dt>Fan</dt><dd id="r-fan">…</dd></div>
+        <div><dt>Lights</dt><dd id="r-light">…</dd></div><div><dt>Air</dt><dd id="r-air">…</dd></div><div><dt>Power now</dt><dd id="r-kw">…</dd></div>
+      </dl>
+      <div class="try"><button class="btn" data-e="empty" id="b-empty">Everyone leaves</button><button class="btn" data-e="peak" id="b-peak">Peak power demand</button><button class="btn" data-e="filter">Dirty AC filter</button><button class="btn" data-e="reset">Start again</button>
+        <span class="small soft" id="vs"></span></div>
+    </div>
+  </div>
+
+  <ol class="flow" id="flow">
+    <li><h3><span>1</span>Something happens</h3><p>Someone votes, or a sensor notices a change.</p></li>
+    <li><h3><span>2</span>Is it valid?</h3><p>Only occupied rooms count, one vote per phone every 30 minutes.</p></li>
+    <li><h3><span>3</span>What should change?</h3><p>Find the warmest setting people accept, inside safe limits.</p></li>
+    <li><h3><span>4</span>The room responds</h3><p>AC, fan and lights change. The manager sees why.</p></li>
+  </ol>
+
+  <section class="block" id="views">
+    <h2>Occupants get a QR code. Managers get the building.</h2>
+    <p>Nobody installs an app. The manager sees what needs attention, what was saved, and the reason for each change.</p>
+    <div class="views">
+      <figure><img src="/static/shot-vote.png" alt="The phone vote page with Too hot, OK and Too cold buttons" width="390" height="760" loading="lazy"><figcaption><strong>On the occupant's phone.</strong> Scan the sticker, tap once, done.</figcaption></figure>
+      <figure><img src="/static/shot-manager.png" alt="The manager dashboard with alerts, savings and rooms" width="1280" height="860" loading="lazy"><figcaption><strong>On the manager's screen.</strong> A simulated six-room clinic in Delhi, running live. <a href="/manager">Open the dashboard</a></figcaption></figure>
+    </div>
+  </section>
+
+  <section class="block" id="results" hidden>
+    <h2>Votes keep the savings comfortable</h2>
+    <p id="arms-note"></p>
+    <div class="arms" id="arms"></div>
+    <p class="small soft" style="margin-top:22px">Simulation, not field data. Savings are against the same clinic with every AC fixed at 22°C. Comfortable means within 1.5°C of what each simulated person prefers.</p>
+  </section>
+
+  <section class="block" id="kit">
+    <h2>What goes into a real room</h2>
+    <p>The existing split AC stays. These are planned parts with estimated costs; this website simulates them.</p>
+    <ul class="kit">
+      <li><h3>QR sticker</h3><strong>Printed</strong><p>One per room, permanent code.</p></li>
+      <li><h3>Room sensor</h3><strong>₹3,500–5,500</strong><p>Temperature, humidity, CO₂, light, occupancy.</p></li>
+      <li><h3>Infrared sender</h3><strong>₹1,000</strong><p>Speaks to the AC like its own remote.</p></li>
+      <li><h3>Fan switch</h3><strong>₹1,200</strong><p>Moving air first, colder air second.</p></li>
+      <li><h3>Power meter</h3><strong>₹4,000</strong><p>Measures savings and spots a struggling AC.</p></li>
+      <li><h3>Local controller</h3><strong>₹3,000</strong><p>Designed to keep rooms running when the internet drops.</p></li>
+    </ul>
+  </section>
+</main>
+<footer class="foot"><div class="wrap"><span>ComfortVote by Rupangkan Mazumdar and Samiksha Mitra, IIT Guwahati</span><span>Yuva Yodha Energy Tech Hackathon 2026</span></div></footer>
+
+<script>
+addEventListener("DOMContentLoaded", () => {
+  const steps = [...$("flow").children], idle = steps.map(li => li.querySelector("p").textContent);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  let sid, shown = 0, busy = false, touring = false, room;
+
+  async function start() {
+    const d = await api("/api/demo", "POST");
+    sid = d.id; shown = 0;
+    const url = phoneOrigin(d.lan_ip) + d.vote_path;
+    $("qr").innerHTML = qrSvg(url); $("votelink").href = d.vote_path;
+    show(await api(`/api/demo/${sid}`));
+  }
+
+  function draw(r) {
+    room = r;
+    const s = $("scene");
+    s.classList.toggle("cool", r.ac_on); $("fan").classList.toggle("spin", r.fan_on);
+    $("led").textContent = r.ac_on ? r.setpoint.toFixed(1) : "off";
+    $("glow").style.opacity = +r.lights_on; $("people").style.opacity = +r.occupied; $("dim").style.opacity = r.occupied ? 0 : .28;
+    s.setAttribute("aria-label", `Meeting room with ${r.people} people. AC ${r.ac_on ? r.setpoint + " degrees" : "off"}, fan ${r.fan_on ? "on" : "off"}, lights ${r.lights_on ? "on" : "off"}.`);
+    $("r-temp").textContent = `${r.temp.toFixed(1)}°C`; $("r-ac").textContent = r.ac_on ? `${r.setpoint.toFixed(1)}°C` : "Off";
+    $("r-fan").textContent = r.fan_on ? "On" : "Off"; $("r-light").textContent = r.lights_on ? "On" : "Off";
+    $("r-air").textContent = r.air; $("r-air").classList.toggle("warn", r.air !== "Good");
+    $("r-kw").textContent = `${r.kw.toFixed(2)} kW`; $("vs").textContent = `Always on at 22°C would use ${r.baseline_kw.toFixed(2)} kW. Figures show the room an hour after each action.`;
+    const e = $("b-empty"), p = $("b-peak");
+    e.dataset.e = r.occupied ? "empty" : "return"; e.textContent = r.occupied ? "Everyone leaves" : "People come back";
+    p.dataset.e = r.grid === "peak" ? "normal" : "peak"; p.textContent = r.grid === "peak" ? "End peak demand" : "Peak power demand";
+  }
+  const clear = () => steps.forEach((li, i) => { li.className = ""; li.querySelector("p").textContent = idle[i]; });
+
+  async function show(s) {                         // plays the four steps, then moves the room
+    shown = s.seq;
+    clear();
+    if (!s.last) { draw(s.room); if (!touring) $("caption").textContent = "A simulated meeting room, run by the real ComfortVote engine."; return; }
+    busy = true; lock();
+    if (!touring) $("caption").textContent = s.last.title;
+    for (let i = 0; i < 4; i++) {
+      steps[i].className = !s.last.accepted && i === 1 ? "no" : "lit";
+      steps[i].querySelector("p").textContent = s.last.steps[i];
+      if (i === 3) { draw(s.room); if (!touring) $("caption").textContent = `${s.last.title}: ${s.last.steps[3]}.`; }
+      else await sleep(900);
+    }
+    busy = false; lock();
+  }
+  const lock = () => document.querySelectorAll("[data-e]").forEach(b => b.disabled = busy || touring);
+
+  async function fire(e) {
+    if (busy) return;
+    busy = true; lock();
+    try { await show(await api(`/api/demo/${sid}/${e}`, "POST")); }
+    catch (err) { if (err.status === 404) await start(); $("caption").textContent = err.status === 404 ? "That demo had ended, so here is a fresh room." : "No connection. Please try again."; }
+    busy = false; lock();
+  }
+  // On a phone the room sits below the buttons, so bring it into view.
+  const toRoom = wide => { const el = innerWidth <= 960 ? $("scene").parentElement : wide && document.querySelector(wide); el?.scrollIntoView({ block:"start" }); };
+  document.querySelectorAll("[data-e]").forEach(b => b.onclick = () => { toRoom(null); fire(b.dataset.e); });
+
+  const TOUR = [
+    ["reset", "Four people are in a meeting. The AC is set colder than they like.", 4500],
+    ["cold", "Someone taps “Too cold”. The room warms by half a degree.", 5500],
+    ["hot", "Someone else is too hot. The fan comes on before the AC works harder.", 5500],
+    ["peak", "It is peak time on the grid. The room eases off by one degree.", 5500],
+    ["normal", "The peak ends, and the setting people accepted comes back.", 4000],
+    ["empty", "Everyone leaves. After 30 minutes the AC and fan switch off.", 5500],
+    ["return", "People return, and the AC goes back to the setting they accepted.", 4000],
+    ["filter", "The meter spots an AC working too hard and tells the manager.", 6000]];
+  $("tour").onclick = async () => {
+    if (touring) { touring = false; return; }
+    if (busy) return;
+    touring = true; $("tour").textContent = "Stop the tour";
+    toRoom(".hero");
+    for (const [e, text, wait] of TOUR) {
+      $("caption").textContent = text;
+      await fire(e);
+      for (let t = 0; t < wait && touring; t += 100) await sleep(100);
+      if (!touring) break;
+    }
+    if (touring) $("caption").textContent = "That is ComfortVote. Now try it yourself.";
+    touring = false; $("tour").textContent = "Watch the one-minute tour"; lock();
+  };
+
+  setInterval(async () => {                        // picks up votes from phones
+    if (busy || !sid) return;
+    try { const s = await api(`/api/demo/${sid}`); if (!busy && s.seq !== shown) await show(s); }
+    catch (err) { if (err.status === 404) { sid = null; start(); } }
+  }, 1000);
+  start().catch(() => $("caption").textContent = "The demo could not start. Please reload the page.");
+
+  api("/api/season").then(({ arms }) => {
+    const pct = n => Math.round(n), bar = (name, v, c) => `<div class="meter ${c}"><span>${name}</span><i><b style="transform:scaleX(${v / 100})"></b></i><strong>${pct(v)}%</strong></div>`;
+    $("arms").innerHTML = ["votes", "fixed", "silent"].map(k => { const a = arms[k];
+      return `<div class="arm"><h3 class="${k === "votes" ? "us" : ""}">${esc(a.label)}</h3><div>${bar("Energy saved", a.saved_pct, "")}${bar("Comfortable", a.comfort_pct, "c")}</div></div>`; }).join("");
+    $("arms-note").textContent = `Automation alone can save more by letting rooms get warm. With votes, people are comfortable ${pct(arms.votes.comfort_pct)}% of the time instead of ${pct(arms.silent.comfort_pct)}%. Averages of ${arms.votes.seeds} simulated seasons.`;
+    $("results").hidden = false;
+  }).catch(() => {});
+});
+</script>
+</body>
+</html>
